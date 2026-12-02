@@ -30,6 +30,13 @@ def hunt_title(hunt, self_encounter=False):
     return f"{verb} shiny {hunt.title()}"
 
 
+def current_hunt(args):
+    try:
+        return args.hunt or None
+    except (AttributeError, KeyError):
+        return None
+
+
 class ChannelInfoTracker:
     """Apply only a steady new game or a new nonempty hunt."""
 
@@ -65,6 +72,8 @@ class TwitchDaemon(ServiceDaemon):
     """Own Twitch authentication, chat forwarding, and channel automation."""
 
     CONFIG_SECTION = "twitch"
+    AUTO_RESTART = True
+    MONITOR_HEARTBEAT = True
     REQUIRES = ("OBSDaemon",)
 
     async def initialize(self):
@@ -387,7 +396,7 @@ class TwitchDaemon(ServiceDaemon):
             return None, None, False
         if not playing or home or game not in GAME_TITLES.values():
             return None, None, False
-        return game, self.context.args.hunt or None, self_encounter
+        return game, current_hunt(self.context.args), self_encounter
 
     async def category_id(self, game):
         override = (self.context.config.get("twitch_categories", None) or {}).get(game)
@@ -450,7 +459,7 @@ class TwitchDaemon(ServiceDaemon):
             return
         if self.clip_task is None or self.clip_task.done():
             self.clip_task = asyncio.create_task(
-                self.clip_shiny(self.context.args.hunt)
+                self.clip_shiny(current_hunt(self.context.args))
             )
 
     async def stream_live(self):

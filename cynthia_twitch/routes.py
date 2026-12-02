@@ -6,9 +6,10 @@ import time
 from contextlib import asynccontextmanager
 
 from cycapture.timing import SnapshotHistory, configured_delays
-from cynthia.web import render_overlay
 from fastapi import APIRouter
 from fastapi.responses import HTMLResponse, PlainTextResponse
+
+from cynthia_twitch.presentation import render_overlay
 
 from .chat import PUBLIC_FIELDS, pane_messages
 
@@ -104,4 +105,9 @@ def create_router(context):
     async def description():
         return describe_activity(activity_stats())
 
+    router.cynthia_web_config_paths = (
+        "cystream.delay_ms",
+        "obsfeed.delay_ms",
+        "obs.overlay_lag_ms",
+    )
     return router

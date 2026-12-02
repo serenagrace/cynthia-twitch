@@ -43,20 +43,26 @@ def make_interaction(tmp_path, *, user_id=10, guild_id=20):
     )
 
 
-def test_twitch_chat_toggle_is_owner_only_and_persists(tmp_path):
+def test_twitch_chat_toggle_is_owner_only_and_persists(tmp_path, twitch_registry):
     async def run():
         interaction, _ = make_interaction(tmp_path)
         config_path = tmp_path / "config.yaml"
         config_path.write_text("owner: '10'\n")
-        loader = ConfigLoader(config_path)
-        interaction.client.config = Config(loader())
+        loader = ConfigLoader(config_path, registry=twitch_registry)
+        interaction.client.config = Config(loader(), registry=twitch_registry)
         interaction.client.env = {"TWITCH_CHANNEL": "streamer"}
         interaction.client.dman = SimpleNamespace(request=AsyncMock())
         for on in (False, True):
             await twitch_app.notifychat.callback(interaction, on)
             assert interaction.client.config["twitch_forward_chat"] is on
             loader.save(interaction.client.config.dict())
-            assert Config(ConfigLoader(config_path)())["twitch_forward_chat"] is on
+            assert (
+                Config(
+                    ConfigLoader(config_path, registry=twitch_registry)(),
+                    registry=twitch_registry,
+                )["twitch_forward_chat"]
+                is on
+            )
         calls = interaction.client.dman.request.await_args_list
         assert [call.args for call in calls] == [
             ("TwitchDaemon", "sync_forwarding"),

@@ -1,0 +1,10 @@
+# Merge these plugin settings into Cynthia config.yaml.
+twitch:
+  auto_clip: true
+  clip_delay_seconds: 10
+  auto_info: true
+  info_confirm_seconds: 60
+  categories: {}
+  forward_chat: true
+  reboot_message: be right back, rebooting real quick!
+  goodbye_message: that's all for now, thanks for hanging out! bye!

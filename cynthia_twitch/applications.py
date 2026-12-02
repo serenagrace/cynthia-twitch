@@ -5,9 +5,9 @@ import logging
 import time
 
 import discord
+from cycapture.streamcfg import setting
 from cynthia.utils.auth import OwnerGroup
-from cynthia.utils.embeds import TWITCH, make_embed
-from cynthia.utils.streamcfg import setting
+from cynthia.utils.embeds import make_embed
 from discord import app_commands
 
 from cynthia_twitch.adapter import request
@@ -15,6 +15,7 @@ from cynthia_twitch.chat import pane_messages
 
 logger = logging.getLogger(__name__)
 
+TWITCH = 0x9146FF
 TEST_TASK = "_twitch_test_task"
 AUTH_TASK = "_twitch_auth_task"
 BOT_AUTH_TASK = "_twitch_bot_auth_task"

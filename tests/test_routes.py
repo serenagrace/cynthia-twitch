@@ -1,3 +1,5 @@
+import builtins
+import importlib
 import time
 from types import SimpleNamespace
 
@@ -7,6 +9,24 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from cynthia_twitch.routes import create_router
+
+
+def test_overlay_works_without_streaming_plugin(monkeypatch):
+    import cynthia_twitch.routes as routes
+
+    original = builtins.__import__
+
+    def reject_streaming(name, *args, **kwargs):
+        if name == "cystream" or name.startswith("cystream."):
+            raise ImportError("streaming plugin unavailable")
+        return original(name, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(builtins, "__import__", reject_streaming)
+        importlib.reload(routes)
+        html = routes.render_overlay()
+    assert 'id="DPAD_UP"' in html
+    assert "<!--PAD-->" not in html and "<!--VERSION-->" not in html
 
 
 def test_twitch_routes_filter_chat_and_keep_inputs_synchronized(tmp_path):

@@ -820,7 +820,7 @@ def test_chat_tail_discards_disabled_listening_backlog_and_overflow(tmp_path):
 
 
 def test_config_updates_preserve_forwarding_exclusions_and_chat_clears(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, twitch_registry
 ):
     from cynthia.utils.config import Config
 
@@ -831,7 +831,9 @@ def test_config_updates_preserve_forwarding_exclusions_and_chat_clears(
 
     async def run():
         daemon = make_cog(tmp_path, None)
-        daemon.context.config = Config({"twitch_forward_chat": True})
+        daemon.context.config = Config(
+            {"twitch_forward_chat": True}, registry=twitch_registry
+        )
         daemon.context.env = {"TWITCH_CHANNEL": "Streamer"}
         await daemon.initialize()
         daemon.api = SimpleNamespace(login="owner")
@@ -1157,9 +1159,7 @@ def test_twitch_child(tmp_path, monkeypatch):
             uns=manager.Namespace(),
             namespaces=manager.dict(),
             pending_state={},
-            ring=None,
-            native_ring=None,
-            audio_ring=None,
+            resources={},
             endpoints=endpoints,
         )
 
