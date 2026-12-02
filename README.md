@@ -6,7 +6,14 @@
 
 Twitch chat, broadcast controls, and channel automation for Cynthia.
 CyCapture and Cynthia OBS are required; CyCV is optional for automatic
-game/hunt metadata. Install a Cynthia build with plugin support and list:
+game/hunt metadata.
+
+## Installation
+
+Install Cynthia with Python 3.11. See
+[CyCapture](https://github.com/serenagrace/cycapture) and
+[Cynthia OBS](https://github.com/serenagrace/cynthia-obs) for their system
+dependencies, then list the plugins in `plugins.toml`:
 
 ```toml
 [[plugins]]
@@ -25,11 +32,5 @@ repository = "https://github.com/serenagrace/cynthia-twitch.git"
 Install plugins as the non-root owner of the virtual environment and restart
 Cynthia. Put Twitch credentials in the working-directory `.env`, not the drive.
 The owner can toggle chat forwarding independently of stream-live state.
-
-Python 3.11 is required. For development, install `.[dev]`, run
-`pre-commit install`, and run `python -m pytest`.
-
-To bump the package version, run `python bin/bump_version.py patch` (or
-`minor`, `major`, or an explicit `X.Y.Z`); add `--dry-run` to preview it.
 
 Licensed under GPL-3.0-or-later; see [LICENSE](LICENSE).
