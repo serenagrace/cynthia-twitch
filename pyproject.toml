@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cynthia-twitch"
-version = "1.0.1"
+version = "1.0.2"
 description = "Twitch chat and broadcast integration for Cynthia"
 readme = "README.md"
 license = "GPL-3.0-or-later"

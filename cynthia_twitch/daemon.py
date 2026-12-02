@@ -30,9 +30,12 @@ def hunt_title(hunt, self_encounter=False):
     return f"{verb} shiny {hunt.title()}"
 
 
-def current_hunt(args):
+def current_hunt(context):
+    published = context.bot_state()
+    if "hunt" in published:
+        return published["hunt"] or None
     try:
-        return args.hunt or None
+        return context.args.hunt or None
     except (AttributeError, KeyError):
         return None
 
@@ -396,7 +399,7 @@ class TwitchDaemon(ServiceDaemon):
             return None, None, False
         if not playing or home or game not in GAME_TITLES.values():
             return None, None, False
-        return game, current_hunt(self.context.args), self_encounter
+        return game, current_hunt(self.context), self_encounter
 
     async def category_id(self, game):
         override = (self.context.config.get("twitch_categories", None) or {}).get(game)
@@ -459,7 +462,7 @@ class TwitchDaemon(ServiceDaemon):
             return
         if self.clip_task is None or self.clip_task.done():
             self.clip_task = asyncio.create_task(
-                self.clip_shiny(current_hunt(self.context.args))
+                self.clip_shiny(current_hunt(self.context))
             )
 
     async def stream_live(self):

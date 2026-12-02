@@ -113,6 +113,7 @@ def make_cog(tmp_path, ns, hunt=None, api=None, config=None):
         env={},
         request=AsyncMock(return_value={"streaming": True}),
         notify=AsyncMock(),
+        bot_state=Mock(return_value={}),
     )
     cog.api = api
     cog.tracker = ChannelInfoTracker(60)
@@ -309,6 +310,28 @@ def test_detection_is_disabled_when_cycv_is_absent(tmp_path, monkeypatch):
     )
     cog = make_cog(tmp_path, ns, hunt="cresselia")
     assert cog.detected() == (None, None, False)
+
+
+@pytest.mark.parametrize(
+    ("published", "expected"),
+    [
+        ({"hunt": "giratina"}, "giratina"),
+        ({"hunt": None}, None),
+        ({}, "cresselia"),
+    ],
+)
+def test_detection_uses_live_hunt_state(tmp_path, monkeypatch, published, expected):
+    import sys
+
+    game = "Pokémon Shining Pearl"
+    monkeypatch.setitem(
+        sys.modules, "cycv.cv", SimpleNamespace(GAME_TITLES={"pearl": game})
+    )
+    ns = SimpleNamespace(playing=True, home=False, game=game, self_encounter=True)
+    cog = make_cog(tmp_path, ns, hunt="cresselia")
+    cog.context.bot_state.return_value = published
+
+    assert cog.detected() == (game, expected, True)
 
 
 def test_cog_apply_skips_an_unknown_category_and_saves_state(tmp_path):
@@ -603,7 +626,17 @@ def test_bot_chat_without_scope_requests_bot_authorization(tmp_path, monkeypatch
         asyncio.run(bot.send_chat_message("hi", broadcaster_id="42"))
 
 
-def test_cog_clips_a_new_shiny_once_it_reaches_the_live_stream(tmp_path):
+@pytest.mark.parametrize(
+    ("published", "expected"),
+    [
+        ({"hunt": "giratina"}, "Shiny Giratina!"),
+        ({"hunt": None}, "Shiny found!"),
+        ({}, "Shiny Cresselia!"),
+    ],
+)
+def test_cog_clips_a_new_shiny_once_it_reaches_the_live_stream(
+    tmp_path, published, expected
+):
     from unittest.mock import AsyncMock, Mock
 
     clips = []
@@ -619,6 +652,7 @@ def test_cog_clips_a_new_shiny_once_it_reaches_the_live_stream(tmp_path):
 
     uns = SimpleNamespace(nxbt_daemon_stop=True)
     cog = make_cog(tmp_path, None, hunt="cresselia", api=FakeAPI())
+    cog.context.bot_state.return_value = published
     cog.context.uns = uns
     cog.context.config = {"twitch_clip_delay_seconds": 0}
     assert cog.clip_delay() == 0
@@ -650,7 +684,7 @@ def test_cog_clips_a_new_shiny_once_it_reaches_the_live_stream(tmp_path):
 
     asyncio.run(run())
 
-    assert clips == ["Shiny Cresselia!"]
+    assert clips == [expected]
     text = cog.context.notify.await_args.args[0]
     assert text == "🎬 Clipped the shiny: https://twitch.tv/x/clip/c"
 
