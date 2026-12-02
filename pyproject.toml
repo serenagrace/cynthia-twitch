@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cynthia-twitch"
+version = "0.1.0"
+description = "Twitch chat and broadcast integration for Cynthia"
+readme = "README.md"
+license = "GPL-3.0-or-later"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "cynthia>=1.10.2,<2",
+    "cycapture>=0.1.0,<1",
+    "cynthia-obs>=0.1.0,<1",
+    "aiohttp",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "black", "isort", "pre-commit", "httpx"]
+
+[tool.cynthia.plugin]
+api = 1
+name = "cynthia-twitch"
+requires = ["cycapture", "cynthia-obs"]
+applications = ["cynthia_twitch.applications"]
+daemons = ["cynthia_twitch.daemon:TwitchDaemon"]
+cogs = []
+replaces = ["TwitchDaemon"]
+web = ["cynthia_twitch.routes:create_router"]
+
+[tool.setuptools.packages.find]
+include = ["cynthia_twitch*"]
+
+[tool.isort]
+profile = "black"
+py_version = 311
+
+[tool.black]
+target-version = ["py311"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
