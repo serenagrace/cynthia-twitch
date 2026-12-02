@@ -16,18 +16,16 @@ Install Cynthia with Python 3.11. See
 dependencies, then list the plugins in `plugins.toml`:
 
 ```toml
-[[plugins]]
-name = "cycapture"
-repository = "https://github.com/serenagrace/cycapture.git"
-
-[[plugins]]
-name = "cynthia-obs"
-repository = "https://github.com/serenagrace/cynthia-obs.git"
-
-[[plugins]]
-name = "cynthia-twitch"
-repository = "https://github.com/serenagrace/cynthia-twitch.git"
+plugins = [
+    "serenagrace/cycapture",
+    "serenagrace/cynthia-obs",
+    "serenagrace/cynthia-twitch",
+]
 ```
+
+Shorthand requires Cynthia 2.0.3 or later. Merge entries into your existing
+`plugins` array. Older hosts require explicitly named `[[plugins]]`
+entries with full GitHub URLs.
 
 Install plugins as the non-root owner of the virtual environment and restart
 Cynthia. Put Twitch credentials in the working-directory `.env`, not the drive.
