@@ -27,6 +27,7 @@ environment = ["TWITCH_STREAM_KEY", "TWITCH_CHANNEL", "TWITCH_CLIENT_ID", "TWITC
 api = 1
 name = "cynthia-twitch"
 requires = ["cycapture", "cynthia-obs"]
+dependency_repositories = { cycapture = "serenagrace/cycapture", cynthia-obs = "serenagrace/cynthia-obs" }
 applications = ["cynthia_twitch.applications"]
 daemons = ["cynthia_twitch.daemon:TwitchDaemon"]
 cogs = []
