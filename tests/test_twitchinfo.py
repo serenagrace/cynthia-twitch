@@ -1237,3 +1237,201 @@ def test_twitch_child(tmp_path, monkeypatch):
                 await obs.close()
 
         asyncio.run(run())
+
+
+def command_interaction(client):
+    """A fake interaction whose followup sends are collected in `sent`."""
+    sent = []
+
+    async def defer(**kwargs):
+        pass
+
+    async def send(content=None, **kwargs):
+        sent.append(kwargs.get("embed") or content)
+
+    return sent, SimpleNamespace(
+        client=client,
+        response=SimpleNamespace(defer=defer),
+        followup=SimpleNamespace(send=send),
+    )
+
+
+def test_twitchurl_embed_reports_live_state_and_always_links():
+    import asyncio
+
+    from cynthia_twitch.applications import twitchurl
+
+    def client(login="serena", authorized=False, stream=None, fail=False):
+        async def request(peer, operation, **arguments):
+            if fail:
+                raise RuntimeError("offline")
+            if peer == "TwitchDaemon" and operation == "status":
+                return {"authorized": authorized}
+            if peer == "TwitchDaemon" and operation == "live_stream":
+                return stream
+            if peer == "OBSDaemon" and operation == "status":
+                return {"streaming": False}
+            raise AssertionError((peer, operation, arguments))
+
+        return SimpleNamespace(
+            dman=SimpleNamespace(request=request),
+            env={"TWITCH_CHANNEL": login},
+        )
+
+    embeds = []
+    for c in (
+        client(
+            authorized=True,
+            stream={
+                "type": "live",
+                "title": "Shiny hunting",
+                "game_name": "BDSP",
+                "viewer_count": 3,
+            },
+        ),
+        client("other", authorized=True, stream=None),
+        client("serena"),
+        client(fail=True),
+    ):
+        sent, inter = command_interaction(c)
+        asyncio.run(twitchurl.callback(inter))
+        embeds.append(sent[0])
+
+    live, offline, obs_offline, unknown = embeds
+    assert live.url == "https://twitch.tv/serena"
+    assert live.description == "🔴 **Live now**\nhttps://twitch.tv/serena"
+    assert {f.name: f.value for f in live.fields} == {
+        "Title": "Shiny hunting",
+        "Category": "BDSP",
+        "Viewers": "3",
+    }
+    assert offline.description.startswith("⚫ Offline")
+    assert offline.description.endswith("https://twitch.tv/other")
+    assert obs_offline.description.startswith("⚫ Offline")
+    assert unknown.description.startswith("Couldn't check")
+    assert unknown.description.endswith("https://twitch.tv/serena")
+
+
+def test_twitch_start_and_stop_wait_for_a_confirming_button_press():
+    import asyncio
+
+    from cynthia_twitch import applications as twitch
+
+    calls = []
+    state = {"streaming": False}
+
+    def status():
+        return {
+            "streaming": state["streaming"],
+            "stream_seconds": 60,
+            "bytes": 0,
+            "total_frames": 1,
+            "skipped_frames": 0,
+            "congestion": 0.0,
+            "reconnecting": False,
+        }
+
+    async def request(peer, operation, **arguments):
+        arguments.pop("timeout", None)
+        if operation == "status" and peer == "OBSDaemon":
+            return status()
+        if operation == "needs_authorization" and peer == "TwitchDaemon":
+            return False
+        if operation == "prepare":
+            calls.append("prepare")
+            return 0
+        if operation == "set_stream_key":
+            assert arguments == {
+                "key": "k",
+                "bandwidth_test": False,
+                "bitrate_kbps": 6000,
+            }
+            calls.append("key")
+            return None
+        if operation == "start_stream":
+            calls.append("start")
+            state["streaming"] = True
+            return None
+        if operation == "stop_stream":
+            calls.append("stop")
+            state["streaming"] = False
+            return None
+        raise AssertionError((peer, operation, arguments))
+
+    client = SimpleNamespace(
+        dman=SimpleNamespace(uns=SimpleNamespace(), request=request),
+        config={},
+        env={"TWITCH_STREAM_KEY": "k", "TWITCH_CHANNEL": "serena"},
+    )
+
+    def press(user_id):
+        """A button interaction from `user_id`; returns it and its replies."""
+        replies = []
+
+        async def edit(**kwargs):
+            replies.append(kwargs["view"])
+
+        async def send_message(text, **kwargs):
+            replies.append(text)
+
+        response = SimpleNamespace(edit_message=edit, send_message=send_message)
+        return replies, SimpleNamespace(
+            client=client,
+            user=SimpleNamespace(id=user_id),
+            response=response,
+            edit_original_response=edit,
+        )
+
+    def text(view):
+        return " ".join(
+            c.content for c in view.walk_children() if hasattr(c, "content")
+        )
+
+    async def ask(command):
+        """Run a command and return the ConfirmView it sent."""
+        sent = []
+
+        async def defer(**kwargs):
+            pass
+
+        async def send(content=None, **kwargs):
+            sent.append(kwargs.get("view") or content)
+
+        await command.callback(
+            SimpleNamespace(
+                client=client,
+                user=SimpleNamespace(id=1),
+                response=SimpleNamespace(defer=defer),
+                followup=SimpleNamespace(send=send),
+            )
+        )
+        return sent[0]
+
+    async def run():
+        view = await ask(twitch.start)
+        assert isinstance(view, twitch.ConfirmView) and calls == []
+        replies, stranger = press(2)
+        assert not await view.interaction_check(stranger)
+        assert "Only whoever ran" in replies[0]
+        replies, owner = press(1)
+        await view.cancel(owner)
+        assert calls == [] and "wasn't started" in text(replies[-1])
+
+        view = await ask(twitch.start)
+        replies, owner = press(1)
+        assert await view.interaction_check(owner)
+        await view.confirm(owner)
+        assert calls == ["prepare", "key", "start"]
+        assert "Streaming to Twitch" in text(replies[-1])
+        assert "https://twitch.tv/serena" in text(replies[-1])
+
+        view = await ask(twitch.stop)
+        assert calls == ["prepare", "key", "start"]
+        assert "Stop the Twitch stream?" in text(view)
+        replies, owner = press(1)
+        await view.confirm(owner)
+        assert calls == ["prepare", "key", "start", "stop"]
+        assert "Stream stopped" in text(replies[-1])
+        assert view.is_finished()
+
+    asyncio.run(run())
