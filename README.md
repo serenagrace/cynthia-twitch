@@ -38,4 +38,11 @@ Cynthia's `on_restart` and `on_shutdown` lifecycle hooks. Missing or unavailable
 Twitch workers are skipped. After a successful goodbye, shutdown waits five
 seconds for it to appear on stream before the stream stop.
 
+## Development
+
+Install the Python 3.11 development dependencies, then run
+`env/bin/pre-commit install --install-hooks` to enable formatting checks on
+commits and pushes. Activate `env` before running `bin/black.sh` to format the
+project.
+
 Licensed under GPL-3.0-or-later; see [LICENSE](LICENSE).
