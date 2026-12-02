@@ -1,5 +1,8 @@
 # Cynthia Twitch
 
+[![Cynthia](https://img.shields.io/github/v/release/serenagrace/cynthia?label=Cynthia)](https://github.com/serenagrace/cynthia)
+[![Tests](https://github.com/serenagrace/cynthia-twitch/actions/workflows/tests.yml/badge.svg)](https://github.com/serenagrace/cynthia-twitch/actions/workflows/tests.yml)
+
 Twitch chat, broadcast controls, and channel automation for Cynthia.
 CyCapture and Cynthia OBS are required; CyCV is optional for automatic
 game/hunt metadata. Install a Cynthia build with plugin support and list:
