@@ -13,7 +13,45 @@ from cynthia.utils.namespace import Namespace
 import cynthia_twitch.api as twitchapi
 from cynthia_twitch import ChannelInfoTracker, TwitchDaemon
 from cynthia_twitch.api import TwitchAPI
-from cynthia_twitch.chat import TwitchChat
+from cynthia_twitch.chat import TwitchChat, parse_privmsg
+
+
+def test_twitch_chat_parsing():
+    line = "@color=#FF0000;display-name=Ash :ash!ash@ash.tmi.twitch.tv PRIVMSG #chan :gotta catch em"
+    message = parse_privmsg(line)
+    assert (message["user"], message["color"], message["text"]) == (
+        "Ash",
+        "#FF0000",
+        "gotta catch em",
+    )
+    assert parse_privmsg(":tmi.twitch.tv 001 justinfan1 :Welcome") is None
+
+
+def test_twitch_chat_drops_deleted_messages():
+    chat = TwitchChat("chan")
+
+    def say(nick, user_id, msg_id, text):
+        chat.handle(
+            f"@display-name={nick};id={msg_id};user-id={user_id} "
+            f":{nick.lower()}!{nick.lower()}@x.tmi.twitch.tv PRIVMSG #chan :{text}"
+        )
+
+    def texts():
+        return [message["text"] for message in chat.recent()]
+
+    say("Ash", "1", "a1", "hi")
+    say("Gary", "2", "g1", "smell ya")
+    say("Ash", "1", "a2", "spam")
+    say("Gary", "2", "g2", "later")
+    chat.handle("@login=ash;target-msg-id=a2 :tmi.twitch.tv CLEARMSG #chan :spam")
+    assert texts() == ["hi", "smell ya", "later"]
+    assert set(chat.recent()[0]) == {"user", "color", "text", "time"}
+    chat.handle(
+        "@ban-duration=600;target-user-id=2 :tmi.twitch.tv CLEARCHAT #chan :gary"
+    )
+    assert texts() == ["hi"]
+    chat.handle("@room-id=9 :tmi.twitch.tv CLEARCHAT #chan")
+    assert texts() == []
 
 
 def confirmed(tracker, game, hunt, start):
