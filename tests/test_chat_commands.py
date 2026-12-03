@@ -9,8 +9,28 @@ from cynthia.utils.config import Config
 from cynthia.utils.ipc import DaemonUnavailable
 from cynthia.utils.namespace import Namespace
 from discord import app_commands
+from host_support import cynthia_host, cynthia_ipc
 
 from cynthia_twitch import applications as twitch_app
+
+
+def test_chat_toggle_uses_real_host_and_ipc(cynthia_host, cynthia_ipc):
+    async def run():
+        sync = AsyncMock(return_value={})
+        async with cynthia_host() as bot:
+            bot.env.TWITCH_CHANNEL = "test-channel"
+            async with cynthia_ipc(bot, {"TwitchDaemon": {"sync_forwarding": sync}}):
+                interaction = SimpleNamespace(
+                    client=bot,
+                    response=SimpleNamespace(defer=AsyncMock()),
+                    followup=SimpleNamespace(send=AsyncMock()),
+                )
+                await twitch_app.notifychat.callback(interaction, True)
+                assert bot.config.get("twitch_forward_chat") is True
+                sync.assert_awaited_once_with(on=True)
+                interaction.followup.send.assert_awaited_once()
+
+    asyncio.run(run())
 
 
 def make_interaction(tmp_path, *, user_id=10, guild_id=20):
