@@ -34,6 +34,9 @@ plugin explicitly as shown above.
 Install plugins as the non-root owner of the virtual environment and restart
 Cynthia. Put Twitch credentials in the working-directory `.env`, not the drive.
 The owner can toggle chat forwarding independently of stream-live state.
+With CyAPI enabled, `twitch.api_enabled` and `twitch.overlay_enabled` control
+the Twitch API and pane independently; both default to true. Controller input
+visualization is provided by CyNX instead.
 
 The plugin owns the restart/reboot and shutdown chat announcements through
 Cynthia's `on_restart` and `on_shutdown` lifecycle hooks. Missing or unavailable

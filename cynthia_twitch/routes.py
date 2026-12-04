@@ -1,13 +1,6 @@
 """Twitch chat, StreamElements and synchronized input endpoints."""
 
-import asyncio
-import json
 import time
-from contextlib import asynccontextmanager
-
-from cycapture.timing import SnapshotHistory, configured_delays
-from fastapi import APIRouter
-from fastapi.responses import HTMLResponse, PlainTextResponse
 
 from cynthia_twitch.presentation import render_overlay
 
@@ -43,39 +36,33 @@ def describe_activity(stats):
 
 
 def create_router(context):
-    """Create routes backed by the Twitch and controller shared state."""
-    history = SnapshotHistory(
-        context.uns, "pressed_buttons", *configured_delays(context.config)
-    )
-    last_stats = {}
+    """Create routes backed by Twitch shared state."""
+    from fastapi import APIRouter
+    from fastapi.responses import HTMLResponse, PlainTextResponse
 
-    @asynccontextmanager
-    async def lifespan(app):
-        task = asyncio.create_task(history.run())
-        try:
-            yield
-        finally:
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
+    router = APIRouter()
+    router.cynthia_web_config_paths = ("twitch.api_enabled", "twitch.overlay_enabled")
+    if "cyapi" not in getattr(context, "active_plugins", set()):
+        return router
+    api_enabled = context.config.get("twitch.api_enabled", True)
+    overlay_enabled = context.config.get("twitch.overlay_enabled", True)
+    if not api_enabled:
+        if overlay_enabled:
+            router.cynthia_web_warnings = [
+                "Twitch chat overlay is disabled because its API is disabled."
+            ]
+        return router
+    if overlay_enabled:
 
-    router = APIRouter(lifespan=lifespan)
-
-    @router.get("/pane/chat", response_class=HTMLResponse)
-    @router.get("/pane/inputs", response_class=HTMLResponse)
-    async def overlay():
-        return render_overlay()
+        @router.get("/pane/chat", response_class=HTMLResponse)
+        async def overlay():
+            return render_overlay()
 
     def activity_stats():
-        if not context.drive.enabled:
-            return {}
-        try:
-            with context.drive.open("activity_stats.json", "r", touch=True) as stream:
-                stats = json.load(stream) or {}
-            last_stats.clear()
-            last_stats.update(stats)
-        except json.JSONDecodeError:
-            stats = dict(last_stats)
-        return stats
+        snapshot = getattr(context.uns, "status_snapshot", None)
+        if isinstance(snapshot, dict):
+            return snapshot.get("activity_stats") or {}
+        return {}
 
     @router.get("/api/twitch_chat")
     async def twitch_chat():
@@ -85,10 +72,6 @@ def create_router(context):
                 for message in pane_messages(context.uns)
             ]
         }
-
-    @router.get("/api/inputs")
-    async def inputs(delayed: bool = False, feed: str = "web"):
-        return {"pressed": history.read(delayed, feed)}
 
     @router.get("/api/streamelements/uptime", response_class=PlainTextResponse)
     async def uptime():
@@ -105,9 +88,4 @@ def create_router(context):
     async def description():
         return describe_activity(activity_stats())
 
-    router.cynthia_web_config_paths = (
-        "cystream.delay_ms",
-        "obsfeed.delay_ms",
-        "obs.overlay_lag_ms",
-    )
     return router
