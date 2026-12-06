@@ -12,7 +12,7 @@ from cynthia.utils.namespace import Namespace
 
 import cynthia_twitch.api as twitchapi
 from cynthia_twitch import ChannelInfoTracker, TwitchDaemon
-from cynthia_twitch.api import TwitchAPI
+from cynthia_twitch.api import TwitchAPI, TwitchAPIError
 from cynthia_twitch.chat import TwitchChat, parse_privmsg
 
 
@@ -334,7 +334,35 @@ def test_detection_uses_live_hunt_state(tmp_path, monkeypatch, published, expect
     assert cog.detected() == (game, expected, True)
 
 
-def test_cog_apply_skips_an_unknown_category_and_saves_state(tmp_path):
+@pytest.mark.parametrize(
+    ("game", "override", "category"),
+    [
+        (
+            "Pokémon Brilliant Diamond",
+            None,
+            "Pokémon Brilliant Diamond/Shining Pearl",
+        ),
+        ("Pokémon Shining Pearl", None, "Pokémon Brilliant Diamond/Shining Pearl"),
+        ("Other Game", None, "Other Game"),
+        ("Pokémon Brilliant Diamond", "Custom Category", "Custom Category"),
+    ],
+)
+def test_category_lookup_maps_game_names_and_preserves_overrides(
+    tmp_path, game, override, category
+):
+    api = SimpleNamespace(find_category=AsyncMock(return_value="123"))
+    cog = make_cog(
+        tmp_path,
+        None,
+        api=api,
+        config={"twitch_categories": {game: override}},
+    )
+
+    assert asyncio.run(cog.category_id(game)) == "123"
+    api.find_category.assert_awaited_once_with(category)
+
+
+def test_cog_apply_updates_title_without_marking_an_unknown_category_applied(tmp_path):
     calls = []
 
     class FakeAPI:
@@ -347,11 +375,44 @@ def test_cog_apply_skips_an_unknown_category_and_saves_state(tmp_path):
     cog = make_cog(tmp_path, None, api=FakeAPI())
     change = {"game": "Pokémon Shining Pearl", "hunt": "cresselia"}
 
-    asyncio.run(cog.apply(change, self_encounter=True))
+    with pytest.raises(TwitchAPIError, match="No exact Twitch category"):
+        asyncio.run(cog.apply(change, self_encounter=True))
 
     assert calls == [(None, "Looking for shiny Cresselia")]
-    assert cog.tracker.applied == change
-    assert json.loads((tmp_path / "twitch_channel.json").read_text()) == change
+    assert cog.tracker.applied == {"game": None, "hunt": None}
+    assert not (tmp_path / "twitch_channel.json").exists()
+
+
+def test_unknown_category_is_retried_after_backoff(tmp_path, monkeypatch):
+    clock = SimpleNamespace(monotonic=lambda: now[0])
+    now = [60]
+    monkeypatch.setattr("cynthia_twitch.daemon.time", clock)
+    api = SimpleNamespace(
+        find_category=AsyncMock(side_effect=[None, "123"]),
+        update_channel=AsyncMock(),
+    )
+    cog = make_cog(tmp_path, None, api=api)
+    cog.watch_shiny = Mock()
+    cog.detected = lambda: ("Pokémon Brilliant Diamond", "kyogre", False)
+    cog.retry_at = 0
+    cog.tracker.observe("Pokémon Brilliant Diamond", "kyogre", 0)
+
+    async def run():
+        await cog.check()
+        assert cog.tracker.applied == {"game": None, "hunt": None}
+        now[0] = 65
+        await cog.check()
+        assert api.find_category.await_count == 1
+        now[0] = 360
+        await cog.check()
+
+    asyncio.run(run())
+    assert api.find_category.await_count == 2
+    api.update_channel.assert_awaited_with("123", "Hunting shiny Kyogre")
+    assert json.loads((tmp_path / "twitch_channel.json").read_text()) == {
+        "game": "Pokémon Brilliant Diamond",
+        "hunt": "kyogre",
+    }
 
 
 def test_cog_apply_uses_a_category_id_override(tmp_path):

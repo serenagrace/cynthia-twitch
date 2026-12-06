@@ -22,6 +22,10 @@ RETRY_SECONDS = 300
 STATE_FILE = "twitch_channel.json"
 DEFAULT_CLIP_DELAY_SECONDS = 10
 MAX_EVENTS = 500
+CATEGORY_NAMES = {
+    "Pokémon Brilliant Diamond": "Pokémon Brilliant Diamond/Shining Pearl",
+    "Pokémon Shining Pearl": "Pokémon Brilliant Diamond/Shining Pearl",
+}
 
 
 def hunt_title(hunt, self_encounter=False):
@@ -405,16 +409,18 @@ class TwitchDaemon(ServiceDaemon):
         override = (self.context.config.get("twitch_categories", None) or {}).get(game)
         if override and str(override).isdigit():
             return str(override)
-        return await self.api.find_category(str(override or game))
+        return await self.api.find_category(
+            str(override or CATEGORY_NAMES.get(game, game))
+        )
 
     async def apply(self, change, self_encounter):
         game_id = await self.category_id(change["game"])
-        if game_id is None:
-            logger.warning(
-                "No exact Twitch category for `%s`; leaving category.", change["game"]
-            )
         title = hunt_title(change["hunt"], self_encounter) if change["hunt"] else None
         await self.api.update_channel(game_id, title)
+        if game_id is None:
+            raise TwitchAPIError(
+                f"No exact Twitch category for `{change['game']}`; leaving category."
+            )
         self.tracker.mark_applied(change)
         self._save_state()
 
